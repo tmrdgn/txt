@@ -13,9 +13,9 @@ Her şey **bilgisayarınızda, internete ses göndermeden** çalışır (modelle
 ## Nasıl çalışır
 
 1. **Konuşma algılama (VAD):** Mikrofon sesi 30 ms'lik parçalara bölünür, sessizlik ve gürültü ayıklanır, her söz ayrı bir parça olur.
-2. **Yazıya dökme:** Her parça [faster-whisper](https://github.com/SYSTRAN/faster-whisper) ile metne çevrilir (varsayılan dil Türkçe).
+2. **Yazıya dökme:** Her parça [faster-whisper](https://github.com/SYSTRAN/faster-whisper) ile metne çevrilir (dil otomatik algılanır; sabitlemek için `--dil tr`).
 3. **Kişi ayırt etme:** Her parçanın ses izi (SpeechBrain ECAPA konuşmacı gömmesi) çıkarılır ve daha önce duyulan seslerle karşılaştırılır. Tanıdık bir ses ise o kişiye, değilse yeni bir “Konuşmacı N”ye atanır. Sohbet ilerledikçe her kişinin ses izi güncellenir.
-4. **İsimli kişiler:** Kişileri önceden tanıtırsanız dökümde doğrudan isimleriyle görünürler.
+4. **İsimli kişiler (isteğe bağlı):** Önceden tanıtmak gerekmez; isterseniz tanıtarak dökümde doğrudan isimleriyle görünmelerini sağlayabilirsiniz.
 5. **Çıktı:** `dokumler/` klasörüne okunabilir `.txt` ve zaman damgalı `.jsonl` dosyası yazılır. Dosya canlı güncellenir.
 
 ## Kurulum
@@ -50,9 +50,9 @@ Seçenekler:
 | `--cihaz cuda` | NVIDIA ekran kartı varsa çok daha hızlı |
 | `--vad 3` | Gürültülü ortamda daha sert filtre |
 
-### Kişileri önceden tanıtmak (önerilir)
+### Kişileri önceden tanıtmak (isteğe bağlı)
 
-Kişi ayırt etmenin en güvenilir yolu, konuşacak kişileri bir kez tanıtmaktır:
+Gerekmez; kişiler otomatik ayırt edilir. Yine de isimleriyle görünsünler isterseniz:
 
 ```bash
 konusmaci-yazici kaydet Tumer          # 15 sn doğal konuşun

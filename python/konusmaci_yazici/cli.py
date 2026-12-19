@@ -248,7 +248,7 @@ def main(argv=None) -> None:
     def common(sp):
         sp.add_argument("--model", default="small",
                         help="Whisper modeli: tiny, base, small, medium, large-v3 (büyük=daha doğru, daha yavaş)")
-        sp.add_argument("--dil", default="tr", help="Konuşma dili (boş bırakılırsa otomatik)")
+        sp.add_argument("--dil", default="", help="Konuşma dili, örn. tr. Varsayılan: otomatik algılanır")
         sp.add_argument("--cihaz", default="auto", choices=["auto", "cpu", "cuda"])
         sp.add_argument("--esik", type=float, default=0.55,
                         help="Konuşmacı benzerlik eşiği. Aynı kişi ikiye bölünüyorsa düşürün, "

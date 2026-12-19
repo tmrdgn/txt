@@ -17,7 +17,6 @@ Not: Konuşmalar her durumda yalnızca telefonda kalır.
 
 ## Kullanım
 
-1. **Kişi tanıt** ile her kişiyi 10 sn konuşturun → dökümde isimleriyle görünürler.
-2. **Başlat** → konuşmalar kişi kişi yazılır. Tanınmayan birine etiketine dokunarak isim verin.
-3. Ekran açık ve Safari önde kalmalı (iPhone arka planda mikrofonu kapatır).
-4. **İndir** ile döküm .txt olarak kaydedilir/paylaşılır.
+1. **Başlat** → konuşmalar kişi kişi yazılır. Kişiler sesinden otomatik ayırt edilir, dil de otomatik algılanır; önceden tanıtmaya gerek yok. İsterseniz bir kişinin etiketine dokunup isim verin.
+2. Ekran açık ve Safari önde kalmalı (iPhone arka planda mikrofonu kapatır).
+3. **İndir** ile döküm .txt olarak kaydedilir/paylaşılır.

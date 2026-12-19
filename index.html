@@ -49,11 +49,10 @@ small{color:var(--mut)}
 <div id="bar"><i></i></div>
 <div id="meter"><i></i></div>
 <div id="speakers"></div>
-<div id="log"><div class="empty">Konuşmalar burada kişi kişi görünecek.<br><small>Bir kişinin adını değiştirmek için üstteki etiketine dokunun.</small></div></div>
+<div id="log"><div class="empty">Konuşmalar burada kişi kişi görünecek.<br><small>Kişiler sesinden otomatik ayırt edilir. İsim vermek isterseniz üstteki etiketine dokunun.</small></div></div>
 
 <div id="dock">
   <button id="go" class="primary">Başlat</button>
-  <button id="enrollBtn">Kişi tanıt</button>
   <button id="saveBtn">İndir</button>
   <button id="copyBtn">Kopyala</button>
 </div>
@@ -63,15 +62,6 @@ small{color:var(--mut)}
   <label for="nameInput">İsim</label>
   <input id="nameInput" autocomplete="off">
   <div class="acts"><button id="nameCancel">Vazgeç</button><button id="nameOk" class="primary">Kaydet</button></div>
-</dialog>
-
-<dialog id="enrollDlg">
-  <b>Kişi tanıt</b>
-  <p><small>Kişi 10 saniye doğal şekilde konuşsun. Sonra dökümde adıyla görünür.</small></p>
-  <label for="enrollName">İsim</label>
-  <input id="enrollName" autocomplete="off" placeholder="Örn. Tumer">
-  <div id="enrollState" style="margin-top:10px;color:var(--mut)"></div>
-  <div class="acts"><button id="enrollCancel">Kapat</button><button id="enrollGo" class="primary">Kaydı başlat</button></div>
 </dialog>
 
 <dialog id="setDlg">
@@ -90,14 +80,14 @@ small{color:var(--mut)}
   <label for="sens">Mikrofon hassasiyeti: <span id="sensV"></span></label>
   <input id="sens" type="range" min="1.5" max="6" step="0.5" value="3">
   <small>Gürültülü ortamda yükseltin.</small>
-  <div class="acts"><button id="forget">Tanıtılan kişileri sil</button><button id="clear">Dökümü temizle</button></div>
+  <div class="acts"><button id="forget">İsimli kişileri unut</button><button id="clear">Dökümü temizle</button></div>
   <div class="acts"><button id="setOk" class="primary">Tamam</button></div>
 </dialog>
 
 <script type="text/plain" id="workerSrc">
 import { pipeline, AutoProcessor, WavLMForXVector, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js';
 env.allowLocalModels = false;
-let asr = null, proc = null, spk = null, lang = 'turkish';
+let asr = null, proc = null, spk = null;
 const prog = (what) => (p) => {
   if (p.status === 'progress' && p.total) postMessage({ type: 'progress', what, file: p.file, loaded: p.loaded, total: p.total });
 };
@@ -122,7 +112,8 @@ async function handle(m) {
     if (m.type === 'load') { await load(m.model); return; }
     if (m.type === 'embed') { postMessage({ type: 'embedded', id: m.id, emb: await embed(m.audio) }); return; }
     if (m.type === 'seg') {
-      const out = await asr(m.audio, { language: lang, task: 'transcribe' });
+      // Dil belirtilmez: Whisper her parçanın dilini kendisi algılar
+      const out = await asr(m.audio, { task: 'transcribe' });
       const text = (out.text || '').trim();
       const emb = text ? await embed(m.audio) : null;
       postMessage({ type: 'result', id: m.id, text, emb, start: m.start, end: m.end, dur: m.dur });
@@ -186,7 +177,7 @@ function render() {
   const b = blocks();
   $('log').innerHTML = b.length ? b.map((l) =>
     `<div class="row"><div class="who" style="color:${colorOf(l.spk)}">${esc(l.spk.name)}<span class="t">${clock(l.start)}</span></div><div>${esc(l.text)}</div></div>`).join('')
-    : '<div class="empty">Konuşmalar burada kişi kişi görünecek.<br><small>Bir kişinin adını değiştirmek için üstteki etiketine dokunun.</small></div>';
+    : '<div class="empty">Konuşmalar burada kişi kişi görünecek.<br><small>Kişiler sesinden otomatik ayırt edilir. İsim vermek isterseniz üstteki etiketine dokunun.</small></div>';
   window.scrollTo({ top: document.body.scrollHeight });
   try { localStorage.setItem('ky_last', asText()); } catch {}
 }
@@ -236,10 +227,9 @@ function startWorker() {
         render();
       }
       if (st.running) status(st.queue > 0 ? `Dinleniyor… (${st.queue} parça işleniyor)` : 'Dinleniyor…');
-    } else if (m.type === 'embedded') { st.enrollCb && st.enrollCb(m.emb); }
+    }
     else if (m.type === 'error') {
       if (m.kind === 'seg') st.queue = Math.max(0, st.queue - 1);
-      if (m.kind === 'embed' && st.enrollCb) st.enrollCb(null);
       status((m.kind === 'load' ? 'Modeller yüklenemedi: ' : 'Hata: ') + m.text);
     }
   };
@@ -333,39 +323,6 @@ $('go').onclick = () => (st.running ? stop() : start());
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && st.running) { try { st.wake = await navigator.wakeLock?.request('screen'); } catch {} }
 });
-
-// ---- kişi tanıtma ------------------------------------------------------
-$('enrollBtn').onclick = () => { $('enrollState').textContent = ''; $('enrollDlg').showModal(); };
-$('enrollCancel').onclick = () => $('enrollDlg').close();
-$('enrollGo').onclick = async () => {
-  const name = $('enrollName').value.trim();
-  if (!name) { $('enrollState').textContent = 'Önce bir isim yazın.'; return; }
-  if (st.running) { $('enrollState').textContent = 'Önce dinlemeyi durdurun.'; return; }
-  startWorker();
-  const chunks = []; let n = 0;
-  const mic = await openMic((f) => { chunks.push(f.slice()); n++; });
-  $('enrollGo').disabled = true;
-  for (let s = 10; s > 0; s--) { $('enrollState').textContent = `${name} konuşsun… ${s}`; await new Promise((r) => setTimeout(r, 1000)); }
-  mic.close();
-  const audio = new Float32Array(chunks.length * FRAME); chunks.forEach((c, j) => audio.set(c, j * FRAME));
-  $('enrollState').textContent = st.ready ? 'İşleniyor…' : 'Modeller yükleniyor, sonra işlenecek…';
-  const win = 3 * SR, embs = [];
-  for (let i = 0; i + SR <= audio.length; i += win) {
-    const part = audio.slice(i, Math.min(audio.length, i + win));
-    embs.push(await new Promise((r) => { st.enrollCb = r; st.worker.postMessage({ type: 'embed', audio: part }, [part.buffer]); }));
-  }
-  st.enrollCb = null;
-  const ok = embs.filter(Boolean);
-  if (!ok.length) { $('enrollGo').disabled = false; $('enrollState').textContent = 'Ses işlenemedi, tekrar deneyin.'; return; }
-  embs.length = 0; embs.push(...ok);
-  const c =norm(embs.map(norm).reduce((a, b) => a.map((x, i) => x + b[i])));
-  const ex = st.speakers.find((s) => s.name === name);
-  if (ex) { ex.c = c; ex.enrolled = true; } else st.speakers.push({ name, c, count: 5, enrolled: true });
-  saveProfiles(); render();
-  $('enrollGo').disabled = false;
-  $('enrollState').textContent = `✓ ${name} tanıtıldı.`;
-  $('enrollName').value = '';
-};
 
 // ---- dışa aktarma ------------------------------------------------------
 $('saveBtn').onclick = () => {
