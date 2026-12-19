@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Konuşmacı Yazıcı</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#141311);--panel:light-dark(#fff,#1f1d1a);--ink:light-dark(#1a1815,#efece6);--mut:light-dark(#6d675e,#a39d93);--line:light-dark(#e2ddd5,#33302b);--acc:#c8371e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{padding:16px 16px 8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:24px;line-height:1.1;margin:0;flex:1}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 16px;min-height:44px;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.45}
+#status{padding:0 16px;color:var(--mut);font-size:14px;min-height:21px}
+#bar{height:4px;background:var(--line);margin:6px 16px 0;border-radius:2px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#meter{height:6px;margin:8px 16px;border-radius:3px;background:var(--line);overflow:hidden}
+#meter i{display:block;height:100%;width:0;background:#2e9d5b}
+#speakers{display:flex;gap:8px;flex-wrap:wrap;padding:4px 16px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px;min-height:36px}
+.dot{width:10px;height:10px;border-radius:50%}
+#log{margin:8px 16px 140px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:8px 14px;min-height:40vh}
+.row{padding:10px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.who{font-weight:700;font-size:14px}
+.t{color:var(--mut);font-size:13px;font-weight:400;margin-left:6px}
+.empty{color:var(--mut);padding:24px 0;text-align:center}
+#dock{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap}
+#dock button{flex:1}
+#go{flex:2!important}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);width:min(92vw,420px);padding:18px}
+dialog::backdrop{background:#0006}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+input,select{font:inherit;font-size:16px;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.acts{display:flex;gap:8px;margin-top:16px}.acts button{flex:1}
+small{color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Konuşmacı Yazıcı</h1>
+  <button id="settingsBtn">Ayarlar</button>
+</header>
+<div id="status">Hazır. Başlat'a basın; ilk seferde modeller indirilir (~150 MB, sonra önbellekte kalır).</div>
+<div id="bar"><i></i></div>
+<div id="meter"><i></i></div>
+<div id="speakers"></div>
+<div id="log"><div class="empty">Konuşmalar burada kişi kişi görünecek.<br><small>Bir kişinin adını değiştirmek için üstteki etiketine dokunun.</small></div></div>
+
+<div id="dock">
+  <button id="go" class="primary">Başlat</button>
+  <button id="enrollBtn">Kişi tanıt</button>
+  <button id="saveBtn">İndir</button>
+  <button id="copyBtn">Kopyala</button>
+</div>
+
+<dialog id="nameDlg">
+  <b id="nameTitle">Konuşmacıya isim ver</b>
+  <label for="nameInput">İsim</label>
+  <input id="nameInput" autocomplete="off">
+  <div class="acts"><button id="nameCancel">Vazgeç</button><button id="nameOk" class="primary">Kaydet</button></div>
+</dialog>
+
+<dialog id="enrollDlg">
+  <b>Kişi tanıt</b>
+  <p><small>Kişi 10 saniye doğal şekilde konuşsun. Sonra dökümde adıyla görünür.</small></p>
+  <label for="enrollName">İsim</label>
+  <input id="enrollName" autocomplete="off" placeholder="Örn. Tumer">
+  <div id="enrollState" style="margin-top:10px;color:var(--mut)"></div>
+  <div class="acts"><button id="enrollCancel">Kapat</button><button id="enrollGo" class="primary">Kaydı başlat</button></div>
+</dialog>
+
+<dialog id="setDlg">
+  <b>Ayarlar</b>
+  <label for="model">Yazıya dökme modeli</label>
+  <select id="model">
+    <option value="Xenova/whisper-tiny">Hızlı (tiny) – daha az doğru</option>
+    <option value="Xenova/whisper-base" selected>Dengeli (base)</option>
+    <option value="Xenova/whisper-small">Doğru (small) – yavaş, ~250 MB</option>
+  </select>
+  <label for="thr">Kişi ayırma eşiği: <span id="thrV"></span></label>
+  <input id="thr" type="range" min="0.60" max="0.95" step="0.01" value="0.80">
+  <small>Aynı kişi iki kişi gibi görünüyorsa düşürün; farklı kişiler karışıyorsa yükseltin.</small>
+  <label for="sil">Söz sonu sessizliği (sn): <span id="silV"></span></label>
+  <input id="sil" type="range" min="0.4" max="1.5" step="0.1" value="0.7">
+  <label for="sens">Mikrofon hassasiyeti: <span id="sensV"></span></label>
+  <input id="sens" type="range" min="1.5" max="6" step="0.5" value="3">
+  <small>Gürültülü ortamda yükseltin.</small>
+  <div class="acts"><button id="forget">Tanıtılan kişileri sil</button><button id="clear">Dökümü temizle</button></div>
+  <div class="acts"><button id="setOk" class="primary">Tamam</button></div>
+</dialog>
+
+<script type="text/plain" id="workerSrc">
+import { pipeline, AutoProcessor, WavLMForXVector, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js';
+env.allowLocalModels = false;
+let asr = null, proc = null, spk = null, lang = 'turkish';
+const prog = (what) => (p) => {
+  if (p.status === 'progress' && p.total) postMessage({ type: 'progress', what, file: p.file, loaded: p.loaded, total: p.total });
+};
+async function load(model) {
+  postMessage({ type: 'status', text: 'Konuşmacı modeli yükleniyor…' });
+  proc = await AutoProcessor.from_pretrained('Xenova/wavlm-base-plus-sv');
+  spk = await WavLMForXVector.from_pretrained('Xenova/wavlm-base-plus-sv', { dtype: 'q8', progress_callback: prog('spk') });
+  postMessage({ type: 'status', text: 'Yazıya dökme modeli yükleniyor…' });
+  asr = await pipeline('automatic-speech-recognition', model, { dtype: 'q8', progress_callback: prog('asr') });
+  postMessage({ type: 'ready' });
+}
+async function embed(audio) {
+  const inputs = await proc(audio);
+  const { embeddings } = await spk(inputs);
+  return Array.from(embeddings.data);
+}
+// Mesajlar sırayla işlenir; modeller hazır olmadan gelen parçalar bekler
+let chain = Promise.resolve();
+onmessage = (e) => { chain = chain.then(() => handle(e.data)); };
+async function handle(m) {
+  try {
+    if (m.type === 'load') { await load(m.model); return; }
+    if (m.type === 'embed') { postMessage({ type: 'embedded', id: m.id, emb: await embed(m.audio) }); return; }
+    if (m.type === 'seg') {
+      const out = await asr(m.audio, { language: lang, task: 'transcribe' });
+      const text = (out.text || '').trim();
+      const emb = text ? await embed(m.audio) : null;
+      postMessage({ type: 'result', id: m.id, text, emb, start: m.start, end: m.end, dur: m.dur });
+    }
+  } catch (err) { postMessage({ type: 'error', id: m.id, kind: m.type, text: String(err && err.message || err) }); }
+}
+</script>
+
+<script>
+{
+const $ = (i) => document.getElementById(i);
+const SR = 16000, FRAME = 480; // 30 ms
+const COLORS = ['#c8371e', '#2c6fd6', '#2e9d5b', '#a25bd0', '#d08a12', '#139a9a', '#d0457f', '#6b7a2a'];
+const st = { worker: null, ready: false, running: false, ctx: null, stream: null, node: null, src: null,
+  queue: 0, busy: false, startedAt: null, lines: [], speakers: [], nextId: 1, wake: null, enrollCb: null, segId: 0 };
+
+const settings = { thr: 0.80, sil: 0.7, sens: 3 };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('ky_set') || '{}')); } catch {}
+function saveSettings() { try { localStorage.setItem('ky_set', JSON.stringify(settings)); } catch {} }
+
+// ---- konuşmacı kaydı -------------------------------------------------
+const norm = (v) => { let s = 0; for (const x of v) s += x * x; s = Math.sqrt(s) || 1; return v.map((x) => x / s); };
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+function loadProfiles() {
+  try { for (const p of JSON.parse(localStorage.getItem('ky_prof') || '[]')) st.speakers.push({ ...p, count: 5, enrolled: true }); } catch {}
+}
+function saveProfiles() {
+  try { localStorage.setItem('ky_prof', JSON.stringify(st.speakers.filter((s) => s.enrolled).map(({ name, c }) => ({ name, c })))); } catch {}
+}
+function identify(emb, dur) {
+  emb = norm(emb);
+  let best = null, bs = -1;
+  for (const s of st.speakers) { const v = dot(s.c, emb); if (v > bs) { bs = v; best = s; } }
+  if (best && (bs >= settings.thr - (best.enrolled ? 0.03 : 0) || dur < 1.0)) {
+    const k = Math.min(best.count, 50);
+    best.c = norm(best.c.map((x, i) => x * k + emb[i]));
+    best.count++;
+    return best;
+  }
+  const s = { name: 'Konuşmacı ' + st.nextId++, c: emb, count: 1, enrolled: false };
+  st.speakers.push(s);
+  return s;
+}
+const colorOf = (s) => COLORS[st.speakers.indexOf(s) % COLORS.length];
+
+// ---- arayüz ----------------------------------------------------------
+const clock = (t) => new Date(st.startedAt + t * 1000).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function blocks() {
+  const out = [];
+  for (const l of st.lines) {
+    const last = out[out.length - 1];
+    if (last && last.spk === l.spk && l.start - last.end <= 2) { last.text += ' ' + l.text; last.end = l.end; }
+    else out.push({ ...l });
+  }
+  return out;
+}
+function render() {
+  $('speakers').innerHTML = st.speakers.map((s, i) =>
+    `<button class="chip" data-i="${i}"><span class="dot" style="background:${colorOf(s)}"></span>${esc(s.name)}</button>`).join('');
+  const b = blocks();
+  $('log').innerHTML = b.length ? b.map((l) =>
+    `<div class="row"><div class="who" style="color:${colorOf(l.spk)}">${esc(l.spk.name)}<span class="t">${clock(l.start)}</span></div><div>${esc(l.text)}</div></div>`).join('')
+    : '<div class="empty">Konuşmalar burada kişi kişi görünecek.<br><small>Bir kişinin adını değiştirmek için üstteki etiketine dokunun.</small></div>';
+  window.scrollTo({ top: document.body.scrollHeight });
+  try { localStorage.setItem('ky_last', asText()); } catch {}
+}
+const status = (t) => { $('status').textContent = t; };
+function asText() {
+  if (!st.startedAt) return '';
+  const d = new Date(st.startedAt);
+  return `# Döküm başlangıcı: ${d.toLocaleString('tr-TR')}\n\n` + blocks().map((l) => `[${clock(l.start)}] ${l.spk.name}: ${l.text}`).join('\n') + '\n';
+}
+
+$('speakers').addEventListener('click', (e) => {
+  const b = e.target.closest('.chip'); if (!b) return;
+  const s = st.speakers[+b.dataset.i];
+  $('nameTitle').textContent = `“${s.name}” için isim`;
+  $('nameInput').value = s.enrolled ? s.name : '';
+  $('nameDlg').showModal();
+  $('nameOk').onclick = () => {
+    const v = $('nameInput').value.trim();
+    if (v) { s.name = v; s.enrolled = true; saveProfiles(); render(); }
+    $('nameDlg').close();
+  };
+});
+$('nameCancel').onclick = () => $('nameDlg').close();
+
+// ---- worker ----------------------------------------------------------
+const files = {};
+function startWorker() {
+  if (st.worker) return;
+  const blob = new Blob([$('workerSrc').textContent], { type: 'text/javascript' });
+  st.worker = new Worker(URL.createObjectURL(blob), { type: 'module' });
+  st.worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'status') status(m.text);
+    else if (m.type === 'progress') {
+      files[m.file] = [m.loaded, m.total];
+      let a = 0, b = 0; for (const [x, y] of Object.values(files)) { a += x; b += y; }
+      $('bar').firstChild.style.width = (100 * a / b).toFixed(1) + '%';
+      status(`Modeller indiriliyor: ${(a / 1e6).toFixed(0)} / ${(b / 1e6).toFixed(0)} MB`);
+    } else if (m.type === 'ready') {
+      st.ready = true; $('bar').firstChild.style.width = '100%';
+      status(st.running ? 'Dinleniyor…' : 'Modeller hazır.');
+    } else if (m.type === 'result') {
+      st.queue--;
+      if (m.text && m.emb && !/^[\s.\-–…\[\(]*$/.test(m.text)) {
+        const s = identify(m.emb, m.dur);
+        st.lines.push({ spk: s, text: m.text, start: m.start, end: m.end });
+        render();
+      }
+      if (st.running) status(st.queue > 0 ? `Dinleniyor… (${st.queue} parça işleniyor)` : 'Dinleniyor…');
+    } else if (m.type === 'embedded') { st.enrollCb && st.enrollCb(m.emb); }
+    else if (m.type === 'error') {
+      if (m.kind === 'seg') st.queue = Math.max(0, st.queue - 1);
+      if (m.kind === 'embed' && st.enrollCb) st.enrollCb(null);
+      status((m.kind === 'load' ? 'Modeller yüklenemedi: ' : 'Hata: ') + m.text);
+    }
+  };
+  st.worker.onerror = (e) => status('Model yüklenemedi: ' + (e.message || 'bilinmeyen hata'));
+  st.worker.postMessage({ type: 'load', model: $('model').value });
+}
+
+// ---- mikrofon ve konuşma bölme ----------------------------------------
+async function openMic(onFrame) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  const src = ctx.createMediaStreamSource(stream);
+  const node = ctx.createScriptProcessor(4096, 1, 1);
+  const ratio = ctx.sampleRate / SR;
+  let carry = new Float32Array(0), pos = 0;
+  node.onaudioprocess = (e) => {
+    const inp = e.inputBuffer.getChannelData(0);
+    // 16 kHz'e indir (ortalama alarak)
+    const n = Math.floor((inp.length - pos) / ratio);
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = Math.floor(pos + i * ratio), b = Math.min(inp.length, Math.floor(pos + (i + 1) * ratio));
+      let s = 0; for (let j = a; j < b; j++) s += inp[j]; out[i] = s / Math.max(1, b - a);
+    }
+    pos = pos + n * ratio - inp.length;
+    const all = new Float32Array(carry.length + out.length); all.set(carry); all.set(out, carry.length);
+    let k = 0;
+    for (; k + FRAME <= all.length; k += FRAME) onFrame(all.subarray(k, k + FRAME));
+    carry = all.slice(k);
+  };
+  src.connect(node); node.connect(ctx.destination);
+  return { stream, ctx, src, node, close() { node.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); ctx.close(); } };
+}
+
+function makeSegmenter(onUtt) {
+  let floor = 0.003, inSpeech = false, voiced = 0, silence = 0, buf = [], pre = [], idx = 0, startIdx = 0;
+  return (f) => {
+    let e = 0; for (const x of f) e += x * x; const rms = Math.sqrt(e / f.length);
+    const speech = rms > Math.max(floor * settings.sens, 0.006);
+    if (!speech) floor = floor * 0.98 + rms * 0.02; else floor = Math.min(floor * 1.0005, rms);
+    $('meter').firstChild.style.width = Math.min(100, rms * 600) + '%';
+    const i = idx++;
+    if (!inSpeech) {
+      voiced = speech ? voiced + 1 : 0;
+      pre.push(f.slice()); if (pre.length > 10) pre.shift();
+      if (voiced >= 3) { inSpeech = true; buf = pre; pre = []; startIdx = i + 1 - buf.length; silence = 0; }
+      return;
+    }
+    buf.push(f.slice());
+    silence = speech ? 0 : silence + 1;
+    if (silence >= settings.sil * 1000 / 30 || buf.length >= 500) {
+      const frames = silence ? buf.slice(0, buf.length - silence) : buf;
+      if (frames.length >= 17) {
+        const a = new Float32Array(frames.length * FRAME); frames.forEach((fr, j) => a.set(fr, j * FRAME));
+        onUtt(a, startIdx * 0.03, (startIdx + frames.length) * 0.03);
+      }
+      inSpeech = false; buf = []; voiced = 0; silence = 0;
+    }
+  };
+}
+
+async function start() {
+  try {
+    startWorker();
+    if (!st.startedAt) st.startedAt = Date.now();
+    const offset = (Date.now() - st.startedAt) / 1000;
+    const seg = makeSegmenter((audio, s, e) => {
+      st.queue++;
+      st.worker.postMessage({ type: 'seg', id: st.segId++, audio, start: s + offset, end: e + offset, dur: e - s }, [audio.buffer]);
+      if (!st.ready) status('Modeller yükleniyor, konuşmalar sırada bekliyor…');
+    });
+    st.mic = await openMic(seg);
+    st.running = true;
+    $('go').textContent = 'Durdur';
+    status(st.ready ? 'Dinleniyor…' : 'Dinleniyor; modeller hazırlanıyor…');
+    try { st.wake = await navigator.wakeLock?.request('screen'); } catch {}
+  } catch (err) {
+    status('Mikrofon açılamadı: ' + err.message + '. Sayfayı https adresinden açtığınızdan ve mikrofon izni verdiğinizden emin olun.');
+  }
+}
+function stop() {
+  st.running = false;
+  st.mic && st.mic.close(); st.mic = null;
+  try { st.wake && st.wake.release(); } catch {}
+  $('go').textContent = 'Başlat';
+  $('meter').firstChild.style.width = '0';
+  status(st.queue ? `Durduruldu, ${st.queue} parça bitiriliyor…` : 'Durduruldu.');
+}
+$('go').onclick = () => (st.running ? stop() : start());
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'visible' && st.running) { try { st.wake = await navigator.wakeLock?.request('screen'); } catch {} }
+});
+
+// ---- kişi tanıtma ------------------------------------------------------
+$('enrollBtn').onclick = () => { $('enrollState').textContent = ''; $('enrollDlg').showModal(); };
+$('enrollCancel').onclick = () => $('enrollDlg').close();
+$('enrollGo').onclick = async () => {
+  const name = $('enrollName').value.trim();
+  if (!name) { $('enrollState').textContent = 'Önce bir isim yazın.'; return; }
+  if (st.running) { $('enrollState').textContent = 'Önce dinlemeyi durdurun.'; return; }
+  startWorker();
+  const chunks = []; let n = 0;
+  const mic = await openMic((f) => { chunks.push(f.slice()); n++; });
+  $('enrollGo').disabled = true;
+  for (let s = 10; s > 0; s--) { $('enrollState').textContent = `${name} konuşsun… ${s}`; await new Promise((r) => setTimeout(r, 1000)); }
+  mic.close();
+  const audio = new Float32Array(chunks.length * FRAME); chunks.forEach((c, j) => audio.set(c, j * FRAME));
+  $('enrollState').textContent = st.ready ? 'İşleniyor…' : 'Modeller yükleniyor, sonra işlenecek…';
+  const win = 3 * SR, embs = [];
+  for (let i = 0; i + SR <= audio.length; i += win) {
+    const part = audio.slice(i, Math.min(audio.length, i + win));
+    embs.push(await new Promise((r) => { st.enrollCb = r; st.worker.postMessage({ type: 'embed', audio: part }, [part.buffer]); }));
+  }
+  st.enrollCb = null;
+  const ok = embs.filter(Boolean);
+  if (!ok.length) { $('enrollGo').disabled = false; $('enrollState').textContent = 'Ses işlenemedi, tekrar deneyin.'; return; }
+  embs.length = 0; embs.push(...ok);
+  const c =norm(embs.map(norm).reduce((a, b) => a.map((x, i) => x + b[i])));
+  const ex = st.speakers.find((s) => s.name === name);
+  if (ex) { ex.c = c; ex.enrolled = true; } else st.speakers.push({ name, c, count: 5, enrolled: true });
+  saveProfiles(); render();
+  $('enrollGo').disabled = false;
+  $('enrollState').textContent = `✓ ${name} tanıtıldı.`;
+  $('enrollName').value = '';
+};
+
+// ---- dışa aktarma ------------------------------------------------------
+$('saveBtn').onclick = () => {
+  const t = asText(); if (!t) { status('Henüz döküm yok.'); return; }
+  const d = new Date(st.startedAt);
+  const name = `dokum_${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.txt`;
+  const file = new File([t], name, { type: 'text/plain' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file] }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+};
+$('copyBtn').onclick = async () => {
+  try { await navigator.clipboard.writeText(asText()); status('Döküm panoya kopyalandı.'); } catch { status('Kopyalanamadı.'); }
+};
+
+// ---- ayarlar -----------------------------------------------------------
+const showVals = () => { $('thrV').textContent = (+$('thr').value).toFixed(2); $('silV').textContent = $('sil').value; $('sensV').textContent = $('sens').value; };
+$('thr').value = settings.thr; $('sil').value = settings.sil; $('sens').value = settings.sens; showVals();
+for (const k of ['thr', 'sil', 'sens']) $(k).oninput = () => { settings[k] = +$(k).value; saveSettings(); showVals(); };
+$('settingsBtn').onclick = () => $('setDlg').showModal();
+$('setOk').onclick = () => $('setDlg').close();
+$('model').onchange = () => { if (st.worker) { st.worker.terminate(); st.worker = null; st.ready = false; } };
+$('forget').onclick = () => { st.speakers = st.speakers.filter((s) => !s.enrolled); try { localStorage.removeItem('ky_prof'); } catch {} render(); };
+$('clear').onclick = () => { st.lines = []; st.speakers = st.speakers.filter((s) => s.enrolled); st.nextId = 1; st.startedAt = st.running ? Date.now() : null; render(); };
+
+loadProfiles(); render();
+if (!window.isSecureContext) status('Mikrofon için bu sayfa https adresinden açılmalı.');
+}
+</script>
+</body>
+</html>

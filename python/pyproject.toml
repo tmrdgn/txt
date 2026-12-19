@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "konusmaci-yazici"
+version = "0.1.0"
+description = "Ortam sesini dinler, konuşmacıları ayırt ederek yazıya döker"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy",
+    "sounddevice",
+    "webrtcvad-wheels",
+    "faster-whisper>=1.0",
+    "torch",
+    "torchaudio",
+    "speechbrain>=1.0",
+]
+
+[project.optional-dependencies]
+pyannote = ["pyannote.audio>=3.1"]
+test = ["pytest"]
+
+[project.scripts]
+konusmaci-yazici = "konusmaci_yazici.cli:main"
+
+[tool.setuptools]
+packages = ["konusmaci_yazici"]
